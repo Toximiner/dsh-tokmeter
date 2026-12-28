@@ -6,7 +6,9 @@ window.__ModuleLoader__.load({
 
     const CSS =
       ".dsh-tokmeter-pill{box-sizing:border-box;border-radius:var(--dsw-radius-sm);max-width:100%;color:var(--dsw-alias-label-secondary);font:inherit;font-variant-numeric:tabular-nums;white-space:nowrap;background:0 0;align-items:center;gap:6px;padding:1px 8px;display:inline-flex;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px))}" +
-      ".dsh-tokmeter-pill svg{flex:none;width:14px;height:14px;color:#e8b339}";
+      ".dsh-tokmeter-pill svg{flex:none;width:14px;height:14px;color:#e8b339}" +
+      ".dsh-tokmeter-broken{color:var(--dsw-alias-state-error-primary)}" +
+      ".dsh-tokmeter-broken svg{color:inherit}";
 
     function installStyle() {
       if (typeof document === 'undefined') return;
@@ -50,6 +52,17 @@ window.__ModuleLoader__.load({
      * growth stops (stream end or a thinking/tool phase), then the pill
      * hides.
      */
+    /** Frozen sentinel: stable identity so the selector re-renders the pill. */
+    const UNRECOGNIZED = Object.freeze({ broken: true });
+
+    /**
+     * Snapshot-shape self-diagnosis: true once a snapshot of either known
+     * chat-snapshot shape is seen; false = an unrecognized build (a future
+     * DSH may have moved the live-step data again). When false, the pill
+     * shows a static warning instead of staying silently invisible.
+     */
+    let snapshotShape = null;
+
     /**
      * Pick the live (running) assistant step out of a chat snapshot.
      * DSH < 0.4 exposed it directly as `snapshot.legacy.partial`; 0.4.0
@@ -62,20 +75,32 @@ window.__ModuleLoader__.load({
       if (snapshot == null) return null;
       // DSH < 0.4.0 path.
       if (snapshot.legacy != null && snapshot.legacy.partial !== undefined) {
+        snapshotShape = true;
         return snapshot.legacy.partial;
       }
       // DSH >= 0.4.0 path: scan the latest turn backwards for the running step.
       const { timeline, locations, nodes } = snapshot;
-      if (!timeline || !locations || !nodes) return null;
-      const order = timeline.turnOrder;
-      if (!order || order.length === 0) return null;
-      const keys = locations.getTurn(order[order.length - 1]);
-      if (!keys || keys.length === 0) return null;
-      for (let i = keys.length - 1; i >= 0; i--) {
-        const node = nodes.get(keys[i]);
-        if (node == null || node.kind !== 'assistant-step') continue;
-        const data = node.data;
-        return data != null && data.status === 'running' ? data : null;
+      if (timeline && locations && nodes) {
+        snapshotShape = true;
+        const order = timeline.turnOrder;
+        if (!order || order.length === 0) return null;
+        const keys = locations.getTurn(order[order.length - 1]);
+        if (!keys || keys.length === 0) return null;
+        for (let i = keys.length - 1; i >= 0; i--) {
+          const node = nodes.get(keys[i]);
+          if (node == null || node.kind !== 'assistant-step') continue;
+          const data = node.data;
+          return data != null && data.status === 'running' ? data : null;
+        }
+        return null;
+      }
+      if (snapshot && typeof snapshot === 'object') {
+        if (snapshotShape !== false) {
+          snapshotShape = false;
+          console.warn('[dsh-tokmeter] unrecognized DSH chat snapshot — the live-step API has changed;'
+            + ' update dsh-tokmeter (see the plugin market).');
+        }
+        return UNRECOGNIZED;
       }
       return null;
     }
@@ -94,6 +119,7 @@ window.__ModuleLoader__.load({
       }, []);
 
       React.useEffect(() => {
+        if (partial === UNRECOGNIZED) return;
         if (hideTimer.current !== null) {
           clearTimeout(hideTimer.current);
           hideTimer.current = null;
@@ -144,6 +170,14 @@ window.__ModuleLoader__.load({
         }
       }, [partial]);
 
+      if (partial === UNRECOGNIZED) {
+        return h('span', { className: 'dsh-tokmeter-pill dsh-tokmeter-broken', title: 'dsh-tokmeter: the DSH chat API has changed — update the plugin' },
+          h('svg', { viewBox: '0 0 24 24', width: '14', height: '14', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+            h('path', { d: 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z' }),
+            h('line', { x1: '12', y1: '9', x2: '12', y2: '13' }),
+            h('line', { x1: '12', y1: '17', x2: '12.01', y2: '17' })),
+          h('span', { children: 'tokmeter: update needed' }));
+      }
       if (rate === null || rate < 0.5) return null;
       return h('span', { className: 'dsh-tokmeter-pill', title: 'Live decode speed (estimated from stream text growth)' },
         h('svg', { viewBox: '0 0 24 24', width: '14', height: '14', 'aria-hidden': 'true', fill: 'currentColor' },

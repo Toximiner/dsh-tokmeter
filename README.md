@@ -47,9 +47,12 @@ restart).
 
 ### Requirements
 
-- DSH ≥ 0.2.1-rc with the Web UI bundle (`@deepseek-ai/dsh-web-app`).
-  The live-step source adapts to both chat-snapshot shapes (the pre-0.4
-  `legacy.partial` field and the 0.4.0 `assistant-step` nodes).
+- DSH within the `engines.dsh` range in `package.json` (currently 0.2.1-rc.1+
+  and 0.4.0-rc.1+). The range is declared so an unsupported DSH refuses to
+  load the plugin loudly (and the plugin market flags it) instead of it
+  failing silently. As a belt-and-braces measure the pill also self-checks
+  the chat-snapshot shape at runtime: if a future DSH moves the live-step
+  API again, a red "tokmeter: update needed" pill appears in the dock.
 - The chat client (`@deepseek-ai/dsh-client-ui-chat`) must be part of the
   composition so the session-scope slot receives the `useChat` hook.
 
