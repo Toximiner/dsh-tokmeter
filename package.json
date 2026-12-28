@@ -1,6 +1,6 @@
 {
   "name": "dsh-tokmeter",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Live model decode speed (tok/s) pill in the DSH Web UI composer status bar.",
   "repository": {
     "type": "git",

@@ -50,8 +50,38 @@ window.__ModuleLoader__.load({
      * growth stops (stream end or a thinking/tool phase), then the pill
      * hides.
      */
+    /**
+     * Pick the live (running) assistant step out of a chat snapshot.
+     * DSH < 0.4 exposed it directly as `snapshot.legacy.partial`; 0.4.0
+     * removed that field and the live step is now the trailing
+     * `assistant-step` node of the latest turn, whose data carries
+     * {status, turn, step, blocks} with the same block shapes
+     * (text/reasoning `text`, tool-call `argsRaw`).
+     */
+    function liveStep(snapshot) {
+      if (snapshot == null) return null;
+      // DSH < 0.4.0 path.
+      if (snapshot.legacy != null && snapshot.legacy.partial !== undefined) {
+        return snapshot.legacy.partial;
+      }
+      // DSH >= 0.4.0 path: scan the latest turn backwards for the running step.
+      const { timeline, locations, nodes } = snapshot;
+      if (!timeline || !locations || !nodes) return null;
+      const order = timeline.turnOrder;
+      if (!order || order.length === 0) return null;
+      const keys = locations.getTurn(order[order.length - 1]);
+      if (!keys || keys.length === 0) return null;
+      for (let i = keys.length - 1; i >= 0; i--) {
+        const node = nodes.get(keys[i]);
+        if (node == null || node.kind !== 'assistant-step') continue;
+        const data = node.data;
+        return data != null && data.status === 'running' ? data : null;
+      }
+      return null;
+    }
+
     const TokmeterPill = React.memo(function TokmeterPill({ useChat }) {
-      const partial = useChat ? useChat((s) => s.legacy.partial) : null;
+      const partial = useChat ? useChat(liveStep) : null;
       const [rate, setRate] = React.useState(null);
       const sample = React.useRef(null);
       const hideTimer = React.useRef(null);

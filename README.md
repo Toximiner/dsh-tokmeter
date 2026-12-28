@@ -17,9 +17,8 @@ tool-call arguments) and fades out ~2.5 s after the stream stops.
 ## How it works
 
 It is a standard DSH client plugin (slot entry in
-`conversation.composer.dock`, session scope). The chat client exposes the
-live partial assistant step as `useChat(s => s.legacy.partial)`; while that
-is non-null, the pill samples the growing block content every 250 ms and
+`conversation.composer.dock`, session scope). While a step is streaming, the
+pill samples the growing block content of the running assistant step and
 converts character growth into an estimated token rate (~4 chars per token),
 smoothed with an exponential moving average:
 
@@ -41,7 +40,7 @@ dsh plugin --profile web add <your-url-or-package>
 ```
 
 The installer links the package into the profile and appends
-`@local/dsh-tokmeter` to `dsh.profile.bundles` in the profile's
+`dsh-tokmeter` to `dsh.profile.bundles` in the profile's
 `package.json`. A restart of the Web UI server picks the bundle up (client
 module edits of an already-linked package are hot-reloaded without a
 restart).
@@ -49,6 +48,8 @@ restart).
 ### Requirements
 
 - DSH ≥ 0.2.1-rc with the Web UI bundle (`@deepseek-ai/dsh-web-app`).
+  The live-step source adapts to both chat-snapshot shapes (the pre-0.4
+  `legacy.partial` field and the 0.4.0 `assistant-step` nodes).
 - The chat client (`@deepseek-ai/dsh-client-ui-chat`) must be part of the
   composition so the session-scope slot receives the `useChat` hook.
 
